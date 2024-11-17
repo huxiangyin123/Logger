@@ -16,8 +16,8 @@
 #include "util.hpp"
 #include <memory>
 #include <fstream>
-//#include <sstring>
 #include <cassert>
+#include <sstream>
 
 namespace Hxy_Log
 {
@@ -65,7 +65,7 @@ namespace Hxy_Log
             std::ofstream _ofs; //操作句柄
     };
     //   落地方向：滚动文件写入(按照文件大小滚动)
-    class RollFillSizeSink
+    class RollFillSizeSink : public LogSink
     {
         public:
         // 需要传入基础文件名，还有最大限度的文件大小
@@ -99,22 +99,21 @@ namespace Hxy_Log
         private:
         std::string _CreateNewFile()
         {
-            // time_t t = util::date::GetTime();
-            // struct tm tm;
-            // localtime_r(&t,&tm);
-            // std::stringstream ss;
-            // ss<<_basename;
-            // ss<<tm.tm_year;
-            // ss<<tm.tm_mon;
-            // ss<<tm.tm_mday;
-            // ss<<tm.tm_hour;
-            // ss<<tm.min;
-            // ss<<tm.tm_sec;
-            // ss<<"-";
-            // ss<<_file_count++;
-            // ss<<".log";
-            // return ss.str();
-            return "";
+            time_t t = util::date::GetTime();
+            struct tm tm;
+            localtime_r(&t,&tm);
+            std::stringstream ss;
+            ss<<_basename;
+            ss<<tm.tm_year;
+            ss<<tm.tm_mon;
+            ss<<tm.tm_mday;
+            ss<<tm.tm_hour;
+            ss<<tm.tm_min;
+            ss<<tm.tm_sec;
+            ss<<"-";
+            ss<<_file_count++;
+            ss<<".log";
+            return ss.str();
         }
         private:
             //通过基础文件名 + 扩展文件名（以时间大小生产）组成一个实际的当前输出的文件民
@@ -132,6 +131,7 @@ namespace Hxy_Log
         template<typename SinkType,typename ...Args>
         static LogSink::ptr create(Args&& ...args)
         {
+            //简单工厂模式 -- 
             return std::make_shared<SinkType>(std::forward<Args>(args)...);
         }
     };

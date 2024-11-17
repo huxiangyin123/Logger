@@ -1,6 +1,7 @@
 #include<iostream>
 #include<string>
 #include<memory>
+#include<sstream>
 
 //事件 -- 租房
 class RentHouse
@@ -36,7 +37,10 @@ class Agency : public LandLord
 
 int main()
 {
-    Agency agent;
-    agent.rent();
+    // Agency agent;
+    // agent.rent();
+    std::stringstream ss;
+    ss<<"hello world\n";
+    std::cout<<ss.str()<<std::endl;
     return 0;
 }

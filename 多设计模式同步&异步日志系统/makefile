@@ -4,3 +4,7 @@ test : test.cc util.hpp message.hpp Level.hpp format.hpp
 .PHONY:clean
 clean:
 	rm -rf test
+
+.PHONY:cleanlog
+cleanlog:
+	rm -rf logfile

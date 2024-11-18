@@ -3,6 +3,7 @@
 #include "message.hpp"
 #include "format.hpp"
 #include "LogSink.hpp"
+#include "Logger.hpp"
 
 enum class TimeGap
 {
@@ -73,20 +74,64 @@ private:
 
 int main()
 {
-    Hxy_Log::LogMsg lg(Hxy_Log::LogLevel::value::FATAL, "main.c", 53, "format测试...", "fortmat日志器");
-    Hxy_Log::Formatter ft;
-    std::string str = ft.format(lg);
+    std::unique_ptr<Hxy_Log::LoggerBuilder> ptr(new Hxy_Log::LocalLoggerBuilder());
+    ptr->BuildLoggerName("sync-logger");
+    ptr->BuildLoggerType(Hxy_Log::LoggerType::SYNCTYPE);
+    ptr->BuildLoggerValue(Hxy_Log::LogLevel::value::WARN);
+    ptr->BuildFormatter();
+    ptr->BuildSink<Hxy_Log::StdOutSink>();
+    ptr->BuildSink<Hxy_Log::FileSink>("./logfile/test.log");
+    ptr->BuildSink<Hxy_Log::RollFillSizeSink>("./logfile/roll-", 1024 * 1024);
+    Hxy_Log::Logger::ptr logger = ptr->build();
+
+    logger->debug(__FILE__,__LINE__,"%s","日志测试");
+    logger->info(__FILE__,__LINE__,"%s","日志测试");
+    logger->warn(__FILE__,__LINE__,"%s","日志测试");
+    logger->error(__FILE__,__LINE__,"%s","日志测试");
+    logger->fatal(__FILE__,__LINE__,"%s","日志测试");
+
+    int i = 0, count = 0;
+    while (i < 1024 * 1024 * 10)
+    {
+        logger->fatal(__FILE__,__LINE__,"%s - %d","日志测试",count++);
+        i += 50;
+    }
+
+    // std::string name = "test.cc";
+    // Hxy_Log::LogLevel::value limte = Hxy_Log::LogLevel::value::WARN;
+    // Hxy_Log::Formatter::ptr ft(new Hxy_Log::Formatter("[%d{%H:%M:%S}][%t][%c][%f:%l][%p]%T%m%n"));
     // Hxy_Log::LogSink::ptr logptr1 = Hxy_Log::LogSinkFactory::create<Hxy_Log::StdOutSink>();
     // Hxy_Log::LogSink::ptr logptr2 = Hxy_Log::LogSinkFactory::create<Hxy_Log::FileSink>("./logfile/test.log");
     // Hxy_Log::LogSink::ptr logptr3 = Hxy_Log::LogSinkFactory::create<Hxy_Log::RollFillSizeSink>("./logfile/roll-", 1024 * 1024);
-    Hxy_Log::LogSink::ptr logptr4 = Hxy_Log::LogSinkFactory::create<RollByTimeSink>("./logfile/roll-", TimeGap::GAP_SECOND);
-    int count = 0;
-    size_t sz = Hxy_Log::util::date::GetTime();
-    while(Hxy_Log::util::date::GetTime() < sz+5)
-    {
-        std::string tmp = std::to_string(count++) + str;
-        logptr4->log(tmp.c_str(),tmp.size());
-    }
+    // std::vector<Hxy_Log::LogSink::ptr> sinks = {logptr1,logptr2,logptr3};
+    // std::unique_ptr<Hxy_Log::Logger> logger(new Hxy_Log::SyncLogger(name,limte,ft,sinks));
+    // logger->debug(__FILE__,__LINE__,"%s","日志测试");
+    // logger->info(__FILE__,__LINE__,"%s","日志测试");
+    // logger->warn(__FILE__,__LINE__,"%s","日志测试");
+    // logger->error(__FILE__,__LINE__,"%s","日志测试");
+    // logger->fatal(__FILE__,__LINE__,"%s","日志测试");
+
+    // int i = 0, count = 0;
+    // while (i < 1024 * 1024 * 10)
+    // {
+    //     logger->fatal(__FILE__,__LINE__,"%s - %d","日志测试",count++);
+    //     i += 50;
+    // }
+
+    // Hxy_Log::LogMsg lg(Hxy_Log::LogLevel::value::FATAL, "main.c", 53, "format测试...", "fortmat日志器");
+    // Hxy_Log::Formatter ft;
+    // std::string str = ft.format(lg);
+    // // Hxy_Log::LogSink::ptr logptr1 = Hxy_Log::LogSinkFactory::create<Hxy_Log::StdOutSink>();
+    // // Hxy_Log::LogSink::ptr logptr2 = Hxy_Log::LogSinkFactory::create<Hxy_Log::FileSink>("./logfile/test.log");
+    // // Hxy_Log::LogSink::ptr logptr3 = Hxy_Log::LogSinkFactory::create<Hxy_Log::RollFillSizeSink>("./logfile/roll-", 1024 * 1024);
+    // Hxy_Log::LogSink::ptr logptr4 = Hxy_Log::LogSinkFactory::create<RollByTimeSink>("./logfile/roll-", TimeGap::GAP_SECOND);
+    // int count = 0;
+    // size_t sz = Hxy_Log::util::date::GetTime();
+    // while(Hxy_Log::util::date::GetTime() < sz+5)
+    // {
+    //     std::string tmp = std::to_string(count++) + str;
+    //     logptr4->log(tmp.c_str(),tmp.size());
+    // }
     // logptr1->log(str.c_str(), str.size());
     // logptr2->log(str.c_str(), str.size());
     // int i = 0, count = 0;

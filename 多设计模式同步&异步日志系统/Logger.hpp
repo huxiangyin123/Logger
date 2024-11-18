@@ -179,8 +179,59 @@ namespace Hxy_Log
                 }
             }
     };
+    enum class LoggerType
+    {
+        SYNCTYPE,
+        ASYNCTYPE
+    };
+    //使用建造者模式来建造日志器，而不要让用户直接去构造日志器，简化用户的使用复杂度
+    //1.抽象一个日志器建造者类（完成日志对象所需零部件的构造&日志器构造）
+    //  1.设置日志器类型
+    //  2.将不同类型日志器的创建放到同一个日志器建造者类中完成
+    class LoggerBuilder
+    {
+        public:
+            LoggerBuilder():_type(LoggerType::SYNCTYPE),_limte_level(LogLevel::value::DEBUG){}
+            void BuildLoggerType(LoggerType type){_type = type;}
+            void BuildLoggerName(std::string name){_name_logger = name;}
+            void BuildLoggerValue(LogLevel::value value){_limte_level = value;}
+            void BuildFormatter(const std::string& fmt = ""){
+                if(fmt.size()!=0)_fmt_logger = std::make_shared<Formatter>(fmt);
+                else _fmt_logger = nullptr;
+            }
+            template<typename SINKTYPE,typename ...Args>
+            void BuildSink(Args && ...args)
+            {
+                LogSink::ptr lsp = std::make_shared<SINKTYPE>(std::forward<Args>(args)...);
+                _sink_loggers.push_back(lsp);
+            }
+            virtual Logger::ptr build() = 0;
+        protected:
+        LoggerType _type;
+        std::string _name_logger;   //日志器名称
+        LogLevel::value _limte_level;   //日志器默认等级 -- 每次都会进行调用判断，设置成原子的不会出现死锁问题
+        Formatter::ptr _fmt_logger;  //格式化模块对象
+        std::vector<LogSink::ptr> _sink_loggers;  //落地模块数组
+    };
+    //2.派生出具体的建造者类---局部日志器的建造者&全局的日志器建造者（后面添加了单例模式管理器后，将日志添加到全局）
+    class LocalLoggerBuilder : public LoggerBuilder
+    {
+        public:
+        virtual Logger::ptr build() override
+        {
+            assert(!_name_logger.empty());
+            if(_fmt_logger.get() == nullptr){
+                _fmt_logger = std::make_shared<Formatter>();
+            }
+            if(_sink_loggers.size() == 0){
+                BuildSink<StdOutSink>();
+            }
+            if(_type == LoggerType::ASYNCTYPE);
 
-    //建造者模式
+            return std::make_shared<SyncLogger>(_name_logger,_limte_level,_fmt_logger,_sink_loggers);
+        }
+    };
+
 }
 
 #endif

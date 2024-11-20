@@ -24,9 +24,11 @@
 #include"Level.hpp"
 #include"format.hpp"
 #include"LogSink.hpp"
+#include "Looper.hpp"
 #include<atomic>
 #include<mutex>
 #include<cstdarg>
+#include<unordered_map>
 
 namespace Hxy_Log
 {
@@ -43,6 +45,7 @@ namespace Hxy_Log
                 _fmt_logger(fmt),
                 _sink_loggers(sink.begin(),sink.end()){}
         using ptr = std::shared_ptr<Logger>;
+        const std::string& GetName(){return _name_logger;}
         //完成构造日志信息对象过程并格式化输出，得到格式化后的日志信息字符串--然后进行日志落地输出
         void debug(const std::string& filename,const size_t& line,const std::string& fmt,...)
         {   //通过传入的参数构造出一个日志消息对象，进行日志的格式化，最终落地
@@ -179,6 +182,34 @@ namespace Hxy_Log
                 }
             }
     };
+    //派生异步日志器
+    class AsyncLogger : public Logger
+    {
+        public:
+            AsyncLogger(const std::string& name,
+               const LogLevel::value& value,
+               const Formatter::ptr& fmt,
+               const std::vector<LogSink::ptr>& sink,
+               const LoopType& type)
+               :Logger(name,value,fmt,sink),
+               _loop(std::make_shared<AsyncLooper>(std::bind(&AsyncLogger::_reallog,this,std::placeholders::_1),type)){}
+            virtual void log(const char* data,size_t len)
+            {   
+                _loop->push(data,len);  //push操作里面是线程安全的 这里不需要加锁
+            }
+        private:
+            void _reallog(Buffer& buf)    //实际落地方向--回调函数
+            {
+                if(_sink_loggers.size() == 0) return;
+                for(const auto& sink : _sink_loggers)
+                {
+                    sink->log(buf.begin(),buf.readableSize());  //不需要加锁 -- 因为处理消费者线程只有一个
+                }
+            }
+        private:
+            AsyncLooper::ptr _loop;
+    };
+
     enum class LoggerType
     {
         SYNCTYPE,
@@ -191,9 +222,13 @@ namespace Hxy_Log
     class LoggerBuilder
     {
         public:
-            LoggerBuilder():_type(LoggerType::SYNCTYPE),_limte_level(LogLevel::value::DEBUG){}
-            void BuildLoggerType(LoggerType type){_type = type;}
+            LoggerBuilder()
+            :_lgtype(LoggerType::SYNCTYPE),
+             _limte_level(LogLevel::value::DEBUG),
+             _lptype(LoopType::ASYNC_SAFE){}
+            void BuildLoggerType(LoggerType type){_lgtype = type;}
             void BuildLoggerName(std::string name){_name_logger = name;}
+            void BuildLoopTypeUnSafe(){_lptype = LoopType::ASYNC_UNSAFE;}
             void BuildLoggerValue(LogLevel::value value){_limte_level = value;}
             void BuildFormatter(const std::string& fmt = ""){
                 if(fmt.size()!=0)_fmt_logger = std::make_shared<Formatter>(fmt);
@@ -207,7 +242,8 @@ namespace Hxy_Log
             }
             virtual Logger::ptr build() = 0;
         protected:
-        LoggerType _type;
+        LoopType _lptype;
+        LoggerType _lgtype;
         std::string _name_logger;   //日志器名称
         LogLevel::value _limte_level;   //日志器默认等级 -- 每次都会进行调用判断，设置成原子的不会出现死锁问题
         Formatter::ptr _fmt_logger;  //格式化模块对象
@@ -226,9 +262,86 @@ namespace Hxy_Log
             if(_sink_loggers.size() == 0){
                 BuildSink<StdOutSink>();
             }
-            if(_type == LoggerType::ASYNCTYPE);
+            if(_lgtype == LoggerType::ASYNCTYPE)
+            {
+                return std::make_shared<AsyncLogger>(_name_logger,_limte_level,_fmt_logger,_sink_loggers,_lptype);
+            }
 
             return std::make_shared<SyncLogger>(_name_logger,_limte_level,_fmt_logger,_sink_loggers);
+        }
+    };
+
+    //日志器管理
+    class LoggerManager
+    {
+        public:
+        static LoggerManager& GetInstance()  //单例模式
+        {
+            //在c++11之后，函数内的静态成员是线程安全的，在创建阶段还没完成多个线程访问会进行阻塞
+            static LoggerManager lmg;
+            return lmg;
+        }
+        void addLogger(Logger::ptr& logger) //增加日志器
+        {
+            if(hasLogger(logger->GetName())) return;
+            std::unique_lock<std::mutex>mtx(_mutex);
+            _loggers.insert(std::make_pair(logger->GetName(),logger));
+        }
+        bool hasLogger(const std::string& name)  //判断是否在日志器内
+        {
+            std::unique_lock<std::mutex>mtx(_mutex);
+            auto it = _loggers.find(name);
+            if(it == _loggers.end()) return false;
+            else return true;
+        }
+        Logger::ptr getLogger(const std::string& name) //获得默认日志器
+        {
+            std::unique_lock<std::mutex>mtx(_mutex);
+            if(_loggers.count(name)) return _loggers[name];
+            else return Logger::ptr();
+        }
+        Logger::ptr rootLogger()    //返回默认日志器
+        {
+            std::unique_lock<std::mutex>mtx(_mutex);
+            return _root_logger;
+        }
+        private:
+        LoggerManager(){    //构建默认日志器
+            std::unique_ptr<LoggerBuilder> lgb (new LocalLoggerBuilder());
+            lgb->BuildLoggerName("root");
+            _root_logger = lgb->build();
+            _loggers.insert(std::make_pair("root",_root_logger));
+        }
+        private:
+        std::mutex _mutex;  //互斥锁
+        Logger::ptr _root_logger;  //默认日志器
+        std::unordered_map<std::string,Logger::ptr> _loggers;
+    };
+
+    //设置一个全局建造者模式--能够自动讲建造的对象添加到日志器管理器当中
+    class GlobalLoggerBuilder : public LoggerBuilder
+    {
+        public:
+        virtual Logger::ptr build() override
+        {
+            assert(!_name_logger.empty());
+            if(_fmt_logger.get() == nullptr){
+                _fmt_logger = std::make_shared<Formatter>();
+            }
+            if(_sink_loggers.size() == 0){
+                BuildSink<StdOutSink>();
+            }
+            Logger::ptr logger;
+            if(_lgtype == LoggerType::ASYNCTYPE)
+            {
+                logger = std::make_shared<AsyncLogger>(_name_logger,_limte_level,_fmt_logger,_sink_loggers,_lptype);
+            }
+            else
+            {
+                logger = std::make_shared<SyncLogger>(_name_logger,_limte_level,_fmt_logger,_sink_loggers);
+            }
+                LoggerManager::GetInstance().addLogger(logger);
+            return logger;
         }
     };
 

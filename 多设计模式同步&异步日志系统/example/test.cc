@@ -1,9 +1,4 @@
-#include "util.hpp"
-#include "Level.hpp"
-#include "message.hpp"
-#include "format.hpp"
-#include "LogSink.hpp"
-#include "Logger.hpp"
+#include "log.h"
 
 enum class TimeGap
 {
@@ -72,30 +67,76 @@ private:
     size_t _gap_size;   //需要指定时间间隔大小
 };
 
+void test_log()
+{
+    // Hxy_Log::Logger::ptr logger = Hxy_Log::LoggerManager::GetInstance().getLogger("Async-logger");
+    // logger->debug("%s","日志测试");
+    // logger->info("%s","日志测试");
+    // logger->warn("%s","日志测试");
+    // logger->error("%s","日志测试");
+    // logger->fatal("%s","日志测试");
+
+    // int count = 0;
+    // while (count < 500000)
+    // {
+    //     logger->fatal("%s - %d","日志测试",count++);
+    // }
+
+    DEBUG("%s","日志测试");
+    INFO("%s","日志测试");
+    WARN("%s","日志测试");
+    ERROR("%s","日志测试");
+    FATAL("%s","日志测试");
+
+    int count = 0;
+    while (count < 500000)
+    {
+        FATAL("%s - %d","日志测试",count++);
+    }
+}
+
 int main()
 {
-    std::unique_ptr<Hxy_Log::LoggerBuilder> ptr(new Hxy_Log::LocalLoggerBuilder());
-    ptr->BuildLoggerName("sync-logger");
-    ptr->BuildLoggerType(Hxy_Log::LoggerType::SYNCTYPE);
+
+    // std::ifstream ifs("./logfile/test.log",std::ios::binary);
+    // assert(ifs.is_open());
+    // std::string str;
+    // ifs.seekg(0,std::ios::end); //读取位置跳到末尾
+    // size_t sz = ifs.tellg();    //统计当前文件的二进制数量
+    // ifs.seekg(0,std::ios::beg); //读取位置跳到开头
+    // str.resize(sz);
+    // ifs.read(&str[0],sz);   //读取位置不跳到开头会读取失败
+    // if(ifs.good() == false){std::cout<<"文件读取失败\n";return -1;}
+    // ifs.close();
+    // std::cout<<"str : "<<str.size()<<std::endl;
+    // Hxy_Log::Buffer buffer;
+    // for(int i = 0;i<str.size();i++)
+    // {
+    //     buffer.push(&str[i],1);
+    // }
+    // std::cout<<"str : "<<buffer.readableSize()<<std::endl;
+
+    // std::ofstream ofs("./logfile/tmp.log",std::ios::binary);
+    // size_t size = buffer.readableSize();
+    // for(int i = 0;i<size;i++)
+    // {
+    //     ofs.write(buffer.begin(),1);
+    //     if(ofs.good() == false){std::cout<<"文件写入失败\n";return -1;}
+    //     buffer.moveRead(1);
+    // }
+    // ofs.close();
+
+    std::unique_ptr<Hxy_Log::LoggerBuilder> ptr(new Hxy_Log::GlobalLoggerBuilder());
+    ptr->BuildLoggerName("Async-logger");
+    ptr->BuildLoggerType(Hxy_Log::LoggerType::ASYNCTYPE);
     ptr->BuildLoggerValue(Hxy_Log::LogLevel::value::WARN);
     ptr->BuildFormatter();
     ptr->BuildSink<Hxy_Log::StdOutSink>();
-    ptr->BuildSink<Hxy_Log::FileSink>("./logfile/test.log");
-    ptr->BuildSink<Hxy_Log::RollFillSizeSink>("./logfile/roll-", 1024 * 1024);
-    Hxy_Log::Logger::ptr logger = ptr->build();
+    ptr->BuildSink<Hxy_Log::FileSink>("./logfile/asyc.log");
+    //ptr->BuildSink<Hxy_Log::RollFillSizeSink>("./logfile/roll-", 1024 * 1024);
+    ptr->build();
 
-    logger->debug(__FILE__,__LINE__,"%s","日志测试");
-    logger->info(__FILE__,__LINE__,"%s","日志测试");
-    logger->warn(__FILE__,__LINE__,"%s","日志测试");
-    logger->error(__FILE__,__LINE__,"%s","日志测试");
-    logger->fatal(__FILE__,__LINE__,"%s","日志测试");
-
-    int i = 0, count = 0;
-    while (i < 1024 * 1024 * 10)
-    {
-        logger->fatal(__FILE__,__LINE__,"%s - %d","日志测试",count++);
-        i += 50;
-    }
+    test_log();
 
     // std::string name = "test.cc";
     // Hxy_Log::LogLevel::value limte = Hxy_Log::LogLevel::value::WARN;

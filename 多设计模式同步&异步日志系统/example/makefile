@@ -1,4 +1,4 @@
-test : test.cc util.hpp message.hpp Level.hpp format.hpp LogSink.hpp Logger.hpp buffer.hpp Looper.hpp
+test : test.cc 
 	g++ -std=c++17 $^ -o $@ -g -lpthread
 
 .PHONY:clean
